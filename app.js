@@ -2,7 +2,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { ENIGMES, NIVEAUX_CONFIG } from "./enigmes.js";
-
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 const firebaseConfig = {
   apiKey: "AIzaSyCOBwQn8mtLXKmO0pxnKJCTF2sS7O2-Tds",
   authDomain: "mathscalendrier.firebaseapp.com",
@@ -18,7 +24,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 // Décalage pour tests : 1 = 1 jour d'avance, 0 = date réelle
-const DECALAGE_JOURS = 1;
+const DECALAGE_JOURS = 2;
 
 function getParisDateParts() {
   const simulatedDate = new Date(Date.now() + DECALAGE_JOURS * 86400000);
@@ -286,6 +292,10 @@ function drawEnigmaCanvas(lines) {
 
 // Ouverture d'une énigme (sans aucune correction affichée)
 function openPuzzle(day) {
+  if (!currentUser) {
+    alert("Connecte-toi d'abord avec ton compte Google pour enregistrer ta progression !");
+    return;
+  }
   if (!userData.nom || !userData.prenom || !userData.classe) {
     openRulesModal();
     return;
@@ -377,6 +387,7 @@ async function saveParticipantData(partialMerge) {
     await setDoc(
       ref,
       {
+        email: currentUser.email,
         nom: userData.nom,
         prenom: userData.prenom,
         classe: userData.classe,
@@ -482,11 +493,29 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Authentification Firebase anonyme
+const googleProvider = new GoogleAuthProvider();
+const googleLoginBtn = document.getElementById("google-login-btn");
+
+googleLoginBtn.addEventListener("click", async () => {
+  if (currentUser) {
+    await signOut(auth);
+  } else {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      console.error("Erreur connexion Google :", err);
+      dbStatusEl.textContent = "Connexion Google annulée ou bloquée";
+    }
+  }
+});
+
 onAuthStateChanged(auth, async (user) => {
   if (user) {
     currentUser = user;
-    dbStatusEl.textContent = "Connecté à Firebase";
+    googleLoginBtn.textContent = "Déconnexion";
+    googleLoginBtn.classList.remove("btn-primary");
+    dbStatusEl.textContent = `Connecté (${user.email})`;
+
     try {
       const ref = doc(db, "participants", user.uid);
       const snap = await getDoc(ref);
@@ -494,34 +523,36 @@ onAuthStateChanged(auth, async (user) => {
         const remote = snap.data();
         const remoteJours = remote.jours || {};
         userData = {
-          nom: remote.nom || userData.nom,
-          prenom: remote.prenom || userData.prenom,
-          classe: remote.classe || userData.classe,
+          nom: remote.nom || "",
+          prenom: remote.prenom || "",
+          classe: remote.classe || "",
+          email: user.email,
           totalPointsPotentiels: computeTotalPoints(remoteJours),
           jours: remoteJours
         };
-        if (userData.nom) setCookie("avent_nom", userData.nom);
-        if (userData.prenom) setCookie("avent_prenom", userData.prenom);
-        if (userData.classe) setCookie("avent_classe", userData.classe);
+      } else {
+        const parts = (user.displayName || "").split(" ");
+        userData.prenom = parts[0] || "";
+        userData.nom = parts.slice(1).join(" ") || "";
+        userData.email = user.email;
+        openRulesModal();
       }
     } catch (err) {
       console.error("Erreur lecture Firestore :", err);
     }
+
+    updateHeaderUI();
+    renderGrid();
+  } else {
+    currentUser = null;
+    googleLoginBtn.textContent = "Connexion Google";
+    googleLoginBtn.classList.add("btn-primary");
+    dbStatusEl.textContent = "Non connecté";
+    userData = { nom: "", prenom: "", classe: "", totalPointsPotentiels: 0, jours: {} };
     updateHeaderUI();
     renderGrid();
   }
 });
 
-signInAnonymously(auth).catch((err) => {
-  console.error("Erreur Auth :", err);
-  dbStatusEl.textContent = "Mode hors-ligne (vérifiez Auth Anonyme Firebase)";
-});
-
 updateHeaderUI();
 renderGrid();
-
-const hasProfile = Boolean(userData.nom && userData.prenom && userData.classe);
-const hideStartup = getCookie("avent_hide_rules") === "1";
-if (!hasProfile || !hideStartup) {
-  openRulesModal();
-}
