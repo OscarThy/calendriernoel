@@ -227,44 +227,60 @@ function renderGrid() {
 // Dessin de l'énoncé sur Canvas
 function drawEnigmaCanvas(lines) {
   const width = canvas.width;
-  const lineHeight = 28;
-  const padding = 24;
-  const height = Math.max(175, padding * 2 + lines.length * lineHeight);
+  const lineHeight = 30;
+  const padding = 26;
+  const height = Math.max(185, padding * 2 + lines.length * lineHeight);
   canvas.height = height;
 
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = "#0d131f";
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = "rgba(0, 229, 255, 0.06)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < width; x += 24) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-  for (let y = 0; y < height; y += 24) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
+  // 1. Filigrane nominatif en diagonale (dissuade le partage de captures)
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate(-0.22);
+  ctx.fillStyle = "rgba(0, 229, 255, 0.055)";
+  ctx.font = "700 22px 'JetBrains Mono', monospace";
+  ctx.textAlign = "center";
+  const watermark = `${userData.prenom} ${userData.nom.toUpperCase()} • ${userData.classe}`;
+  ctx.fillText(watermark, 0, -25);
+  ctx.fillText(watermark, 0, 35);
+  ctx.restore();
+
+  // 2. Bruit de caractères leurres aléatoires en fond
+  const chars = "0123456789xyz=+-÷×≠≤≥∑π";
+  ctx.font = "400 13px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "rgba(138, 153, 173, 0.11)";
+  for (let i = 0; i < 65; i++) {
+    const rx = Math.random() * width;
+    const ry = Math.random() * height;
+    const rc = chars[Math.floor(Math.random() * chars.length)];
+    ctx.fillText(rc, rx, ry);
   }
 
-  ctx.strokeStyle = "rgba(255, 183, 3, 0.08)";
-  for (let i = -height; i < width; i += 38) {
+  // 3. Lignes de perturbation croisées
+  ctx.strokeStyle = "rgba(255, 183, 3, 0.10)";
+  ctx.lineWidth = 1;
+  for (let i = -height; i < width; i += 28) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i + height * 0.65, height);
+    ctx.lineTo(i + height * 0.7, height);
     ctx.stroke();
   }
 
+  // 4. Texte de l'énoncé avec micro-rotation par ligne
   ctx.fillStyle = "#f0f4f8";
   ctx.font = "600 15px 'JetBrains Mono', monospace";
   ctx.textBaseline = "top";
 
   lines.forEach((line, idx) => {
-    ctx.fillText(line, padding, padding + idx * lineHeight);
+    ctx.save();
+    const angle = ((idx % 2 === 0 ? 1 : -1) * 0.012);
+    ctx.translate(padding, padding + idx * lineHeight);
+    ctx.rotate(angle);
+    ctx.fillText(line, 0, 0);
+    ctx.restore();
   });
 }
 
